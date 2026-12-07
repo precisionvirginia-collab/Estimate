@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Virtual Moving Estimate</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Saira+Stencil+One&family=Saira:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: plain-spoken, squared away, friendly — a crew lead walking you through it
+   IDEA: a mover's inventory manifest / tagged room-by-room survey
+   PICTURE: the working checklist itself, with a live "manifest" counter of rooms and photos
+   COLOUR and TYPE: olive drab field, sand paper, signal orange accent; Saira Stencil for the brand, Saira for text
+   LAYOUT: one calm column, steps as tagged cards, sticky action bar at the bottom on phones */
+:root{color-scheme:light dark;
+--bg:light-dark(#f4f1e8,#14170f);--card:light-dark(#fff,#1d2116);
+--muted:light-dark(#5c614f,#a9ad98);--olive:#3f4a26;--olive2:light-dark(#3f4a26,#56653a);--line:light-dark(#d9d4c2,#33392a);
+--acc:#d4541c;--ok:#2f7a3b}
+:root{--ink:light-dark(#1c1f16,#ecead9)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Saira,system-ui,sans-serif;overflow-x:clip}
+header{background:var(--olive);color:#f4f1e8;padding:22px max(5vw,16px) 26px}
+.brand{font-family:"Saira Stencil One",Saira,sans-serif;font-size:clamp(24px,6vw,34px);line-height:1.05;letter-spacing:.5px}
+.sub{opacity:.85;margin-top:6px;max-width:34em}
+.meter{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
+.chip{background:rgba(244,241,232,.14);border-radius:8px;padding:6px 12px;font-weight:600;font-size:14px}
+main{max-width:680px;margin:0 auto;padding:20px max(4vw,14px) 120px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px}
+h2{font-size:22px;line-height:1.15;margin:0 0 4px}
+.tag{display:inline-block;font-size:13px;font-weight:700;color:var(--acc);margin-bottom:4px}
+p.hint{color:var(--muted);margin:2px 0 12px;font-size:15px}
+label{display:block;font-weight:600;font-size:15px;margin:12px 0 4px}
+input,select,textarea{width:100%;font:16px Saira,system-ui,sans-serif;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);min-height:44px}
+textarea{min-height:70px;resize:vertical}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:3px solid var(--acc);outline-offset:1px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 12px}
+@media(max-width:520px){.row{grid-template-columns:minmax(0,1fr)}}
+.rooms{display:flex;flex-wrap:wrap;gap:8px}
+.rooms button,.opt{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:9px 14px;font:600 15px Saira,sans-serif;min-height:44px;cursor:pointer}
+.rooms button[aria-pressed=true]{background:var(--olive2);color:#fff;border-color:var(--olive2)}
+.checks label{display:flex;gap:10px;align-items:center;font-weight:500;margin:6px 0;min-height:40px}
+.checks input{width:22px;height:22px;min-height:0;flex:none;accent-color:var(--olive2)}
+ul.tips{margin:6px 0 12px;padding-left:20px;color:var(--muted);font-size:15px}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;border:0;border-radius:12px;padding:14px;font:700 17px Saira,sans-serif;min-height:52px;cursor:pointer}
+.btn.cam{background:var(--olive2);color:#fff}
+.btn.send{background:var(--acc);color:#fff}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:8px;margin-top:10px}
+.thumbs div{position:relative;aspect-ratio:1;border-radius:8px;overflow:hidden;background:var(--line)}
+.thumbs img{width:100%;height:100%;object-fit:cover;display:block}
+.thumbs button{position:absolute;top:4px;right:4px;width:30px;height:30px;border-radius:50%;border:0;background:rgba(0,0,0,.65);color:#fff;font-size:18px;line-height:1;cursor:pointer}
+.count{font-size:14px;font-weight:600;color:var(--muted);margin-top:8px}
+.count.ok{color:var(--ok)}
+.bar{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:10px max(4vw,14px) calc(10px + env(safe-area-inset-bottom))}
+.bar .in{max-width:680px;margin:0 auto}
+.note{border-left:4px solid var(--acc);padding:10px 12px;background:var(--bg);border-radius:6px;font-size:15px;margin-top:12px}
+.hide{display:none}
+pre{white-space:pre-wrap;font:13px/1.45 ui-monospace,monospace;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;max-height:240px;overflow:auto}
+footer{text-align:center;color:var(--muted);font-size:13px;padding:8px 16px 20px}
+@media(prefers-reduced-motion:no-preference){.card{animation:in .35s ease both}@keyframes in{from{opacity:0;transform:translateY(6px)}}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">Military Veteran Movers</div>
+  <div class="sub">Free virtual estimate. Walk through your home with your phone, snap a few photos of each room, and send them to us. It takes about 10 minutes.</div>
+  <div class="meter"><span class="chip" id="mRooms">0 rooms</span><span class="chip" id="mPhotos">0 photos</span></div>
+</header>
+
+<main>
+  <section class="card">
+    <span class="tag">Step 1</span>
+    <h2>About your move</h2>
+    <div class="row">
+      <div><label for="name">Your name</label><input id="name" autocomplete="name"></div>
+      <div><label for="phone">Phone</label><input id="phone" type="tel" autocomplete="tel"></div>
+    </div>
+    <div class="row">
+      <div><label for="email">Email</label><input id="email" type="email" autocomplete="email"></div>
+      <div><label for="date">Preferred move date</label><input id="date" type="date"></div>
+    </div>
+    <label for="from">Moving from (address)</label><input id="from" autocomplete="street-address">
+    <div class="row">
+      <div><label for="hometype">Home type</label>
+        <select id="hometype"><option value="">Choose…</option><option>House</option><option>Townhouse</option><option>Apartment / condo</option><option>Storage unit</option><option>Office</option></select></div>
+      <div><label for="beds">Bedrooms</label>
+        <select id="beds"><option value="">Choose…</option><option>Studio</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5+</option></select></div>
+    </div>
+    <label for="fromAccess">Stairs, elevator or long walk at pickup?</label><input id="fromAccess" placeholder="e.g. 3rd floor, no elevator">
+    <label for="to">Moving to (address or city)</label><input id="to">
+    <label for="toAccess">Stairs, elevator or long walk at the new place?</label><input id="toAccess" placeholder="e.g. ground floor, driveway parking">
+    <label for="parking">Where can our truck park?</label><input id="parking" placeholder="e.g. driveway, street, apartment lot">
+  </section>
+
+  <section class="card">
+    <span class="tag">Step 2</span>
+    <h2>Which rooms are we moving?</h2>
+    <p class="hint">Tap every area that has things going on the truck.</p>
+    <div class="rooms" id="roomPick"></div>
+  </section>
+
+  <div id="roomCards"></div>
+
+  <section class="card">
+    <span class="tag">Almost done</span>
+    <h2>Anything special?</h2>
+    <p class="hint">These change crew size and equipment, so they help us quote accurately.</p>
+    <div class="checks" id="specials"></div>
+    <label for="boxes">About how many boxes?</label>
+    <select id="boxes"><option value="">Not sure yet</option><option>Under 10</option><option>10–25</option><option>25–50</option><option>50–100</option><option>100+</option></select>
+    <label for="extra">Anything else we should know?</label>
+    <textarea id="extra" placeholder="Fragile items, things staying behind, tight hallways, time windows…"></textarea>
+  </section>
+
+  <section class="card">
+    <span class="tag">Last step</span>
+    <h2>Send it to us</h2>
+    <p class="hint">Tap the button and pick Messages or Mail. Your photos and details are attached automatically.</p>
+    <div id="sendTo" class="note"></div>
+    <div id="fallback" class="hide">
+      <div class="note">Your phone couldn't attach the photos automatically. Copy your details below, then text or email them to us along with your photos from your camera roll.</div>
+      <pre id="summary"></pre>
+      <button class="btn ghost" id="copyBtn" type="button">Copy my details</button>
+    </div>
+    <p class="count" id="status"></p>
+  </section>
+  <footer>Your photos stay on your phone until you send them. We use them only to prepare your estimate.</footer>
+</main>
+
+<div class="bar"><div class="in"><button class="btn send" id="sendBtn" type="button">Send photos &amp; details</button></div></div>
+
+<script>
+{
+// ===== Edit these for your business =====
+const CONFIG = {
+  company: "Military Veteran Movers",
+  phone: "(540) 840-9134",           // number customers text photos to
+  email: "Jebryant@militaryveteranmovers.com"      // email customers send photos to
+};
+// ========================================
+
+const ROOMS = [
+  {id:"living",n:"Living room",t:["Wide shot from each corner","Couches, chairs, TV and stand","Bookshelves, cabinets, rugs"]},
+  {id:"kitchen",n:"Kitchen",t:["Open the cabinets and pantry","Table and chairs","Any appliances that are coming"]},
+  {id:"dining",n:"Dining room",t:["Table (note if it has leaves)","Chairs, buffet, china cabinet"]},
+  {id:"master",n:"Main bedroom",t:["Bed and frame (note size)","Dressers, nightstands, TV","Open the closet"]},
+  {id:"bed2",n:"Bedroom 2",t:["Bed, dressers, desk","Open the closet"]},
+  {id:"bed3",n:"Bedroom 3",t:["Bed, dressers, desk","Open the closet"]},
+  {id:"bed4",n:"Bedroom 4",t:["Bed, dressers, desk","Open the closet"]},
+  {id:"office",n:"Office",t:["Desk (note if it comes apart)","File cabinets, shelves, chairs"]},
+  {id:"family",n:"Family / game room",t:["Sectionals, recliners","Game tables, entertainment center"]},
+  {id:"basement",n:"Basement",t:["Every corner, including storage shelves","Workout equipment","Stairs going down"]},
+  {id:"garage",n:"Garage",t:["Shelving and bins","Tools, mowers, bikes","Anything stored overhead"]},
+  {id:"attic",n:"Attic",t:["Boxes and bins","How you get up there"]},
+  {id:"patio",n:"Patio / shed",t:["Outdoor furniture and grill","Shed contents"]},
+  {id:"storage",n:"Storage unit",t:["Shot from the door, then inside","Note the unit size"]},
+  {id:"other",n:"Other",t:["Anything we haven't covered"]}
+];
+const SPECIALS = ["Piano","Gun safe / heavy safe","Pool table","Treadmill or gym equipment","Washer / dryer","Refrigerator","TV over 65 inches","Furniture that needs taking apart","Need help packing","Need storage"];
+const FIELDS = ["name","phone","email","date","from","hometype","beds","fromAccess","to","toAccess","parking","boxes","extra"];
+
+const $ = id => document.getElementById(id);
+const store = {get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const saved = store.get("mvm-est") || {};
+const state = {rooms: saved.rooms || [], notes: saved.notes || {}, specials: saved.specials || [], photos: {}};
+
+$("sendTo").innerHTML = `Goes to <b>${CONFIG.company}</b><br>Text: <b>${CONFIG.phone}</b> · Email: <b>${CONFIG.email}</b>`;
+
+FIELDS.forEach(f => { if (saved[f]) $(f).value = saved[f]; $(f).addEventListener("input", save); });
+function save(){ const o = {rooms:state.rooms, notes:state.notes, specials:state.specials}; FIELDS.forEach(f => o[f] = $(f).value); store.set("mvm-est", o); }
+
+$("specials").innerHTML = SPECIALS.map((s,i) => `<label><input type="checkbox" data-s="${i}" ${state.specials.includes(s)?"checked":""}> ${s}</label>`).join("");
+$("specials").addEventListener("change", e => {
+  const s = SPECIALS[+e.target.dataset.s]; if (!s) return;
+  state.specials = e.target.checked ? [...state.specials, s] : state.specials.filter(x => x !== s); save();
+});
+
+function drawPicker(){
+  $("roomPick").innerHTML = ROOMS.map(r => `<button type="button" data-r="${r.id}" aria-pressed="${state.rooms.includes(r.id)}">${r.n}</button>`).join("");
+}
+$("roomPick").addEventListener("click", e => {
+  const id = e.target.dataset.r; if (!id) return;
+  state.rooms = state.rooms.includes(id) ? state.rooms.filter(x => x !== id) : ROOMS.filter(r => r.id === id || state.rooms.includes(r.id)).map(r => r.id);
+  save(); drawPicker(); drawRooms();
+});
+
+function drawRooms(){
+  $("roomCards").innerHTML = state.rooms.map(id => {
+    const r = ROOMS.find(x => x.id === id);
+    return `<section class="card" data-room="${id}">
+      <span class="tag">Room</span><h2>${r.n}</h2>
+      <ul class="tips">${r.t.map(t => `<li>${t}</li>`).join("")}</ul>
+      <label class="btn cam" for="f-${id}">Take or add photos</label>
+      <input id="f-${id}" class="hide" type="file" accept="image/*" multiple data-f="${id}">
+      <div class="thumbs" id="t-${id}"></div>
+      <p class="count" id="c-${id}"></p>
+      <label for="n-${id}">Notes for this room (optional)</label>
+      <textarea id="n-${id}" data-n="${id}" placeholder="e.g. the bookshelf stays, couch is a sleeper">${esc(state.notes[id]||"")}</textarea>
+    </section>`;
+  }).join("");
+  state.rooms.forEach(drawThumbs); meter();
+}
+function esc(s){return s.replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
+
+$("roomCards").addEventListener("input", e => { const id = e.target.dataset.n; if (id){ state.notes[id] = e.target.value; save(); } });
+$("roomCards").addEventListener("change", async e => {
+  const id = e.target.dataset.f; if (!id) return;
+  const files = [...e.target.files]; e.target.value = "";
+  $("c-"+id).textContent = "Adding photos…";
+  for (const f of files) {
+    try { const blob = await shrink(f); (state.photos[id] ||= []).push({blob, url: URL.createObjectURL(blob)}); }
+    catch(err){ (state.photos[id] ||= []).push({blob:f, url: URL.createObjectURL(f)}); }
+  }
+  drawThumbs(id); meter();
+});
+$("roomCards").addEventListener("click", e => {
+  const d = e.target.dataset.del; if (!d) return;
+  const [id, i] = d.split(":"); const p = state.photos[id].splice(+i, 1)[0];
+  if (p) URL.revokeObjectURL(p.url); drawThumbs(id); meter();
+});
+function drawThumbs(id){
+  const ps = state.photos[id] || [];
+  $("t-"+id).innerHTML = ps.map((p,i) => `<div><img src="${p.url}" alt="${id} photo ${i+1}"><button type="button" data-del="${id}:${i}" aria-label="Remove photo">×</button></div>`).join("");
+  const c = $("c-"+id); c.textContent = ps.length ? `${ps.length} photo${ps.length>1?"s":""} added` : "No photos yet"; c.className = "count" + (ps.length ? " ok" : "");
+}
+function shrink(file){
+  return new Promise((res, rej) => {
+    const img = new Image(), u = URL.createObjectURL(file);
+    img.onload = () => {
+      const max = 1600, k = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement("canvas"); c.width = Math.round(img.width*k); c.height = Math.round(img.height*k);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(u);
+      c.toBlob(b => b ? res(b) : rej(), "image/jpeg", 0.78);
+    };
+    img.onerror = () => { URL.revokeObjectURL(u); rej(); };
+    img.src = u;
+  });
+}
+function total(){ return state.rooms.reduce((n,id) => n + (state.photos[id]||[]).length, 0); }
+function meter(){
+  $("mRooms").textContent = `${state.rooms.length} room${state.rooms.length===1?"":"s"}`;
+  const t = total(); $("mPhotos").textContent = `${t} photo${t===1?"":"s"}`;
+}
+
+function summary(){
+  const v = f => $(f).value.trim() || "—";
+  const lines = [
+    `VIRTUAL ESTIMATE REQUEST — ${CONFIG.company}`,
+    `Name: ${v("name")}`, `Phone: ${v("phone")}`, `Email: ${v("email")}`, `Move date: ${v("date")}`,
+    ``, `FROM: ${v("from")}`, `Home: ${v("hometype")}, bedrooms: ${v("beds")}`, `Access at pickup: ${v("fromAccess")}`,
+    `TO: ${v("to")}`, `Access at destination: ${v("toAccess")}`, `Truck parking: ${v("parking")}`, ``,
+    `ROOMS:`
+  ];
+  state.rooms.forEach(id => {
+    const r = ROOMS.find(x => x.id === id), n = (state.photos[id]||[]).length;
+    lines.push(`- ${r.n} (${n} photo${n===1?"":"s"})${state.notes[id] ? ": " + state.notes[id].trim() : ""}`);
+  });
+  lines.push(``, `Special items: ${state.specials.join(", ") || "none"}`, `Boxes: ${v("boxes")}`, `Other notes: ${v("extra")}`);
+  return lines.join("\n");
+}
+function photoFiles(){
+  const out = [];
+  state.rooms.forEach(id => {
+    const r = ROOMS.find(x => x.id === id);
+    (state.photos[id]||[]).forEach((p,i) => out.push(new File([p.blob], `${r.n.replace(/[^\w]+/g,"-")}-${i+1}.jpg`, {type:"image/jpeg"})));
+  });
+  return out;
+}
+function showFallback(){ $("summary").textContent = summary(); $("fallback").classList.remove("hide"); }
+
+$("sendBtn").addEventListener("click", async () => {
+  const st = $("status");
+  if (!$("name").value.trim() || !$("phone").value.trim()) { st.textContent = "Please add your name and phone number in Step 1."; $("name").focus(); return; }
+  if (!state.rooms.length) { st.textContent = "Please pick at least one room in Step 2."; return; }
+  if (!total()) { st.textContent = "Add at least a few photos so we can see what's moving."; return; }
+  const text = summary(), files = photoFiles();
+  const data = {title: "Moving estimate photos", text, files};
+  try {
+    if (navigator.canShare && navigator.canShare(data)) {
+      await navigator.share(data);
+      st.textContent = "Thanks! Make sure you sent it to " + CONFIG.phone + " or " + CONFIG.email + ". We'll get back to you with your estimate.";
+      st.className = "count ok"; return;
+    }
+  } catch (err) { if (err && err.name === "AbortError") { st.textContent = "Sending was cancelled. Tap Send again when you're ready."; return; } }
+  showFallback(); st.textContent = "";
+});
+$("copyBtn").addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText(summary()); $("copyBtn").textContent = "Copied"; }
+  catch (e) { $("copyBtn").textContent = "Press and hold the text above to copy"; }
+});
+
+drawPicker(); drawRooms();
+}
+</script>
+</body>
+</html>
