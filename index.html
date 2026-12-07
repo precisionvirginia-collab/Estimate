@@ -118,7 +118,6 @@ footer{text-align:center;color:var(--muted);font-size:13px;padding:8px 16px 20px
     <h2>Send it to us</h2>
     <p class="hint">Tap the orange button below. Your photos and details go straight to our estimator. There's nothing else to fill in.</p>
     <div id="sendTo" class="note"></div>
-    <form id="fsForm" method="POST" enctype="multipart/form-data" class="hide"></form>
     <div id="fallback" class="hide">
       <div class="note" id="fbNote"></div>
       <pre id="summary"></pre>
@@ -143,13 +142,15 @@ footer{text-align:center;color:var(--muted);font-size:13px;padding:8px 16px 20px
 
 <div class="bar"><div class="in"><button class="btn send" id="sendBtn" type="button">Send photos &amp; details</button></div></div>
 
+<script src="https://forminit.com/sdk/v1/forminit.js"></script>
 <script>
 {
 // ===== Edit these for your business =====
 const CONFIG = {
   company: "Military Veteran Movers",
   phone: "(540) 840-9134",           // number customers text photos to
-  email: "precisionvirginia@gmail.com"      // email customers send photos to
+  email: "precisionvirginia@gmail.com",     // shown to customers only if sending fails
+  formId: "mddd6kh0alx"              // Forminit form ID
 };
 // ========================================
 
@@ -179,7 +180,7 @@ const saved = store.get("mvm-est") || {};
 const state = {rooms: saved.rooms || [], notes: saved.notes || {}, specials: saved.specials || [], photos: {}};
 
 $("sendTo").innerHTML = `Goes to <b>${CONFIG.company}</b>. Questions? Call or text <b>${CONFIG.phone}</b>.`;
-$("fbNote").innerHTML = `Copy your details below, then text them with your photos to <b>${CONFIG.phone}</b> or email them to <b>${CONFIG.email}</b>.`;
+$("fbNote").innerHTML = `Copy your details below, then text them with your photos to <a href="sms:${CONFIG.phone.replace(/\D/g,"")}"><b>${CONFIG.phone}</b></a> or email them to <b>${CONFIG.email}</b>. You can also just call us.`;
 $("thanksContact").innerHTML = `Questions in the meantime? Call or text <b>${CONFIG.phone}</b>.`;
 
 // Thank-you screen after a successful send (FormSubmit redirects back here with #sent)
@@ -297,25 +298,28 @@ function reencode(blob, max, q){
     img.src = u;
   });
 }
-// Build named photo files that fit under the email size limit
+// Build named photo files, shrunk to keep each estimate small (saves storage)
 async function photoFiles(){
   const list = [];
   state.rooms.forEach(id => {
     const r = ROOMS.find(x => x.id === id);
-    (state.photos[id]||[]).forEach((p,i) => list.push({blob: p.blob, name: `${r.n.replace(/[^\w]+/g,"-")}-${i+1}.jpg`}));
+    (state.photos[id]||[]).forEach((p,i) => list.push({room: id, blob: p.blob, name: `${r.n.replace(/[^\w]+/g,"-")}-${i+1}.jpg`}));
   });
-  const LIMIT = 8.5 * 1024 * 1024;
-  const steps = [[1600,0.78],[1280,0.7],[1024,0.6],[800,0.55],[640,0.5]];
+  const LIMIT = 8 * 1024 * 1024;
+  const steps = [[1280,0.72],[1024,0.62],[800,0.55],[640,0.5]];
   for (let s = 0; s < steps.length; s++) {
-    const blobs = s === 0 ? list.map(x => x.blob) : await Promise.all(list.map(x => reencode(x.blob, steps[s][0], steps[s][1]).catch(() => x.blob)));
+    const blobs = await Promise.all(list.map(x => reencode(x.blob, steps[s][0], steps[s][1]).catch(() => x.blob)));
     const size = blobs.reduce((n,b) => n + b.size, 0);
-    if (size <= LIMIT || s === steps.length - 1) return {files: blobs.map((b,i) => new File([b], list[i].name, {type:"image/jpeg"})), size};
+    if (size <= LIMIT || s === steps.length - 1) return {files: blobs.map((b,i) => ({room: list[i].room, file: new File([b], list[i].name, {type:"image/jpeg"})})), size};
   }
 }
-function showFallback(){ $("summary").textContent = summary(); $("fallback").classList.remove("hide"); }
-
-function addField(form, name, value){
-  const i = document.createElement("input"); i.type = "hidden"; i.name = name; i.value = value; form.appendChild(i);
+function showFallback(){ $("summary").textContent = summary(); $("fallback").classList.remove("hide"); $("fallback").scrollIntoView({behavior:"smooth", block:"center"}); }
+function showThanks(){
+  document.querySelector("header + main").classList.add("hide");
+  document.querySelector(".bar").classList.add("hide");
+  $("thanks").classList.remove("hide");
+  try { localStorage.removeItem("mvm-est"); } catch (e) {}
+  window.scrollTo(0, 0);
 }
 
 $("sendBtn").addEventListener("click", async () => {
@@ -326,30 +330,26 @@ $("sendBtn").addEventListener("click", async () => {
   if (!total()) { st.textContent = "Add at least a few photos so we can see what's moving."; return; }
   btn.disabled = true; btn.textContent = "Sending…"; st.textContent = "Preparing your photos. This can take a few seconds.";
   try {
+    if (typeof Forminit === "undefined") throw new Error("no-sdk");
     const {files, size} = await photoFiles();
-    if (size > 9.5 * 1024 * 1024) throw new Error("too-big");
-    const form = $("fsForm"); form.innerHTML = "";
-    form.action = "https://formsubmit.co/" + CONFIG.email;
-    const back = location.href.split("#")[0] + "#sent";
-    addField(form, "_subject", `Virtual estimate: ${$("name").value.trim()} (${state.rooms.length} rooms, ${files.length} photos)`);
-    addField(form, "_template", "box");
-    addField(form, "_captcha", "false");
-    addField(form, "_next", back);
-    addField(form, "Name", $("name").value.trim());
-    addField(form, "Phone", $("phone").value.trim());
-    if ($("email").value.trim()) addField(form, "email", $("email").value.trim());
-    addField(form, "Estimate details", summary());
-    const fi = document.createElement("input"); fi.type = "file"; fi.name = "attachment"; fi.multiple = true;
-    const dt = new DataTransfer(); files.forEach(f => dt.items.add(f)); fi.files = dt.files;
-    form.appendChild(fi);
+    if (size > 20 * 1024 * 1024) throw new Error("too-big");
+    const fd = new FormData();
+    fd.append("fi-sender-fullName", $("name").value.trim());
+    if ($("email").value.trim()) fd.append("fi-sender-email", $("email").value.trim());
+    fd.append("fi-text-phone", $("phone").value.trim());
+    fd.append("fi-text-movedate", $("date").value || "Not given");
+    fd.append("fi-text-details", summary());
+    files.forEach(x => fd.append(`fi-file-${x.room}[]`, x.file));
     st.textContent = "Sending… keep this page open.";
-    form.submit();
+    const forminit = new Forminit();
+    const {error} = await forminit.submit(CONFIG.formId, fd);
+    if (error) throw new Error(error.message || "send-failed");
+    showThanks();
   } catch (err) {
     btn.disabled = false; btn.textContent = "Send photos & details";
-    st.textContent = err && err.message === "too-big"
-      ? "That's a lot of photos. Please remove a few and tap Send again."
-      : "We couldn't send automatically from this phone. Please use the option below.";
-    if (!(err && err.message === "too-big")) showFallback();
+    if (err && err.message === "too-big") { st.textContent = "That's a lot of photos. Please remove a few and tap Send again."; return; }
+    st.textContent = "Sorry, our system didn't go through. Please use the option below so we still get your estimate.";
+    showFallback();
   }
 });
 $("copyBtn").addEventListener("click", async () => {
